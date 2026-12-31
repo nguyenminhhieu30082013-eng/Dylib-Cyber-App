@@ -5,36 +5,54 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: cyber-dylib-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install Linux build dependencies
         run: |
-          brew update
-          brew install ldid make
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang make perl git pkg-config libssl-dev libplist-dev
+
+      - name: Build and install ldid
+        run: |
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git "$RUNNER_TEMP/ldid"
+          make -C "$RUNNER_TEMP/ldid" -j"$(nproc)"
+          sudo install -m 0755 "$RUNNER_TEMP/ldid/ldid" /usr/local/bin/ldid
+          ldid -h >/dev/null 2>&1 || true
 
       - name: Install Theos
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
       - name: Install iOS SDK
         run: |
           git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
+          test -d "$RUNNER_TEMP/sdks/iPhoneOS.sdk"
           mkdir -p "$HOME/theos/sdks"
           cp -R "$RUNNER_TEMP/sdks/iPhoneOS.sdk" "$HOME/theos/sdks/"
 
       - name: Compile standalone dylib
         run: |
           make clean
-          make FINALPACKAGE=1
+          make -j"$(nproc)" FINALPACKAGE=1
           mkdir -p output
           find .theos -type f -name 'CyberAuth.dylib' -exec cp {} output/ \;
+          test -s output/CyberAuth.dylib
+          file output/CyberAuth.dylib
 
       - name: Upload build outputs
         uses: actions/upload-artifact@v4
