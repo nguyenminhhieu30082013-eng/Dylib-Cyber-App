@@ -25,13 +25,16 @@ jobs:
           cp -R "$RUNNER_TEMP/sdks/iPhoneOS.sdk" "$HOME/theos/sdks/"
 
       - name: Compile standalone dylib
-        run: make clean package FINALPACKAGE=1
+        run: |
+          make clean
+          make FINALPACKAGE=1
+          mkdir -p output
+          find .theos -type f -name 'CyberAuth.dylib' -exec cp {} output/ \\;
 
       - name: Upload build outputs
         uses: actions/upload-artifact@v4
         with:
           name: Cyber-Dylib-build
           path: |
-            .theos/obj/**/*.dylib
-            packages/*.deb
+            output/CyberAuth.dylib
           if-no-files-found: error
