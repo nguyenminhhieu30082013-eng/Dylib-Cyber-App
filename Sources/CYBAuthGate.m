@@ -11,6 +11,8 @@ static BOOL CYBGateAttempted = NO;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *verifyButton;
 @property (nonatomic, assign) BOOL busy;
+@property (nonatomic, assign) BOOL checkingSavedKey;
+- (void)showKeyEntryWithMessage:(NSString *)message;
 @end
 
 static NSString *CYBLoadKey(void) {
@@ -115,7 +117,21 @@ static void CYBSaveKey(NSString *key) {
         [self.statusLabel.topAnchor constraintEqualToAnchor:self.keyField.bottomAnchor constant:14], [self.statusLabel.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20], [self.statusLabel.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20],
         [self.verifyButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:20], [self.verifyButton.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20], [self.verifyButton.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20], [self.verifyButton.heightAnchor constraintEqualToConstant:50], [self.verifyButton.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-24]
     ]];
-    self.keyField.text = CYBLoadKey();
+    self.keyField.text = @"";
+    if (self.checkingSavedKey) {
+        self.keyField.hidden = YES;
+        self.verifyButton.hidden = YES;
+        self.statusLabel.text = @"Đang kiểm tra KEY đã lưu với Cyber - Sever...";
+        self.statusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.75];
+    }
+}
+
+- (void)showKeyEntryWithMessage:(NSString *)message {
+    self.keyField.hidden = NO;
+    self.verifyButton.hidden = NO;
+    self.keyField.text = @"";
+    self.statusLabel.text = message.length ? message : @"KEY không hợp lệ, đã hết hạn hoặc không thể kết nối. Vui lòng nhập KEY mới.";
+    self.statusLabel.textColor = [UIColor colorWithRed:1 green:0.35 blue:0.4 alpha:1];
 }
 
 - (void)verifyTapped {
@@ -160,19 +176,21 @@ static void CYBSaveKey(NSString *key) {
         CYBGateAttempted = YES;
 
         NSString *savedKey = CYBLoadKey();
-        if (savedKey.length == 0) {
-            CYBAuthScreen *screen = [CYBAuthScreen new];
-            [root presentViewController:screen animated:NO completion:nil];
-            return;
-        }
-        [CYBKeyClient verifyKey:savedKey completion:^(BOOL valid, NSString * _Nullable message, NSTimeInterval expiresAt) {
-            BOOL active = valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970);
-            if (!active) {
-                CYBSaveKey(@"");
-                UIViewController *top = window.rootViewController;
-                while (top.presentedViewController) top = top.presentedViewController;
-                if (top && ![top isKindOfClass:CYBAuthScreen.class]) [top presentViewController:[CYBAuthScreen new] animated:YES completion:nil];
-            }
+        CYBAuthScreen *screen = [CYBAuthScreen new];
+        screen.checkingSavedKey = (savedKey.length > 0);
+        // Present the full-screen gate before contacting the server. The host app
+        // remains covered until the saved key is confirmed as active.
+        [root presentViewController:screen animated:NO completion:^{
+            if (savedKey.length == 0) return;
+            [CYBKeyClient verifyKey:savedKey completion:^(BOOL valid, NSString * _Nullable message, NSTimeInterval expiresAt) {
+                BOOL active = valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970);
+                if (active) {
+                    [screen dismissViewControllerAnimated:NO completion:nil];
+                } else {
+                    CYBSaveKey(@"");
+                    [screen showKeyEntryWithMessage:(message.length ? message : @"KEY đã hết hạn hoặc bị thu hồi. Vui lòng nhập KEY mới.")];
+                }
+            }];
         }];
     });
 }
