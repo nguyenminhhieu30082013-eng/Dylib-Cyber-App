@@ -38,6 +38,16 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
+      - name: Install Linux iOS cross-toolchain
+        run: |
+          sudo apt-get install -y libtinfo6 libncurses6
+          mkdir -p "$HOME/theos/toolchain"
+          curl -fL https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz \
+            | tar -xJf - -C "$HOME/theos/toolchain"
+          test -x "$HOME/theos/toolchain/linux/iphone/bin/clang"
+          test -x "$HOME/theos/toolchain/linux/iphone/bin/clang++"
+          "$HOME/theos/toolchain/linux/iphone/bin/clang" --version
+
       - name: Install iOS SDK
         run: |
           git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
