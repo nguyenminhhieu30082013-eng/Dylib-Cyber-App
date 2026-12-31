@@ -65,6 +65,7 @@ jobs:
           find .theos -type f -name 'CyberAuth.dylib' -exec cp {} output/ \;
           test -s output/CyberAuth.dylib
           file output/CyberAuth.dylib
+          file output/CyberAuth.dylib | grep -q 'dynamically linked shared library'
 
       - name: Upload build outputs
         uses: actions/upload-artifact@v4
