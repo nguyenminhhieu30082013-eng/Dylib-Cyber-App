@@ -166,7 +166,7 @@ static void CYBSaveKey(NSString *key) {
             CYBScheduleExpiryGate(cachedExpiry);
         }
         CYBAuthScreen *screen = [CYBAuthScreen new];
-        screen.checkingSavedKey = (savedKey.length > 0);
+        
         screen.onVerified = ^{
             UIWindow *closingWindow = CYBGateWindow;
             closingWindow.hidden = YES;
