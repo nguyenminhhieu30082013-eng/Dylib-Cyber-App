@@ -4,6 +4,7 @@
 
 static NSString * const CYBKeychainService = @"com.cyber.auth";
 static NSString * const CYBKeychainAccount = @"verified-key";
+static BOOL CYBGateAttempted = NO;
 
 @interface CYBAuthScreen : UIViewController
 @property (nonatomic, strong) UITextField *keyField;
@@ -145,6 +146,7 @@ static void CYBSaveKey(NSString *key) {
 @implementation CYBAuthGate
 + (void)presentIfNeeded {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (CYBGateAttempted) return;
         UIWindow *window = nil;
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
             if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:UIWindowScene.class]) {
@@ -155,6 +157,7 @@ static void CYBSaveKey(NSString *key) {
         UIViewController *root = window.rootViewController;
         while (root.presentedViewController) root = root.presentedViewController;
         if (!root || [root isKindOfClass:CYBAuthScreen.class]) return;
+        CYBGateAttempted = YES;
 
         NSString *savedKey = CYBLoadKey();
         if (savedKey.length == 0) {
@@ -174,3 +177,27 @@ static void CYBSaveKey(NSString *key) {
     });
 }
 @end
+
+
+// ESign only loads a dylib; it does not call its exported Objective-C methods.
+// Start the auth gate automatically once the host app becomes active.
+__attribute__((constructor)) static void CYBInitializeAuthGate(void) {
+    @autoreleasepool {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            [center addObserverForName:UIApplicationDidBecomeActiveNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(__unused NSNotification *note) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [CYBAuthGate presentIfNeeded];
+                });
+            }];
+            if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [CYBAuthGate presentIfNeeded];
+                });
+            }
+        });
+    }
+}
