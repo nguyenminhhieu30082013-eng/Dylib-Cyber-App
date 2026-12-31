@@ -4,72 +4,69 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - 'Sources/**'
+      - 'Makefile'
+      - '.github/workflows/build-dylib.yml'
 
 permissions:
   contents: read
 
+# Queue builds instead of cancelling the active build on a newer push.
 concurrency:
   group: cyber-dylib-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Install Linux build dependencies
+      - name: Select and verify iOS SDK
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang make perl git pkg-config libssl-dev libplist-dev
+          set -euo pipefail
+          echo "Xcode: $(xcode-select -p)"
+          xcodebuild -showsdks
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          case "$SDK" in
+            *iPhoneOS*.sdk) ;;
+            *) echo "Expected iPhoneOS SDK, got $SDK" >&2; exit 1 ;;
+          esac
+          echo "IOS_SDK=$SDK" >> "$GITHUB_ENV"
 
-      - name: Build and install ldid
+      - name: Compile CyberAuth arm64 dylib
+        shell: bash
         run: |
-          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git "$RUNNER_TEMP/ldid"
-          make -C "$RUNNER_TEMP/ldid" -j"$(nproc)"
-          sudo install -m 0755 "$RUNNER_TEMP/ldid/ldid" /usr/local/bin/ldid
-          ldid -h >/dev/null 2>&1 || true
-
-      - name: Install Theos
-        run: |
-          git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
-
-      - name: Install Linux iOS cross-toolchain
-        run: |
-          sudo apt-get install -y libtinfo6 libncurses6
-          mkdir -p "$HOME/theos/toolchain"
-          curl -fL https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz \
-            | tar -xJf - -C "$HOME/theos/toolchain"
-          test -x "$HOME/theos/toolchain/linux/iphone/bin/clang"
-          test -x "$HOME/theos/toolchain/linux/iphone/bin/clang++"
-          "$HOME/theos/toolchain/linux/iphone/bin/clang" --version
-
-      - name: Install iOS SDK
-        run: |
-          git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
-          SDK_PATH="$(find "$RUNNER_TEMP/sdks" -maxdepth 1 -type d -name 'iPhoneOS*.sdk' | sort -V | tail -n 1)"
-          test -n "$SDK_PATH"
-          echo "Using SDK: $SDK_PATH"
-          mkdir -p "$HOME/theos/sdks"
-          cp -R "$SDK_PATH" "$HOME/theos/sdks/"
-
-      - name: Compile standalone dylib
-        run: |
-          make clean
-          make -j"$(nproc)" FINALPACKAGE=1
-          mkdir -p output
-          find .theos -type f -name 'CyberAuth.dylib' -exec cp {} output/ \;
-          test -s output/CyberAuth.dylib
+          set -euo pipefail
+          mkdir -p build output
+          for source in CYBKeyClient CYBAuthGate CYBAuthBootstrap; do
+            xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
+              -target arm64-apple-ios14.0 \
+              -isysroot "$IOS_SDK" \
+              -I Sources \
+              -c "Sources/$source.m" \
+              -o "build/$source.o"
+          done
+          xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
+            -isysroot "$IOS_SDK" -miphoneos-version-min=14.0 \
+            build/CYBKeyClient.o build/CYBAuthGate.o build/CYBAuthBootstrap.o \
+            -framework Foundation -framework UIKit -framework Security \
+            -Wl,-install_name,@rpath/CyberAuth.dylib \
+            -o output/CyberAuth.dylib
           file output/CyberAuth.dylib
-          file output/CyberAuth.dylib | grep -q 'dynamically linked shared library'
+          lipo output/CyberAuth.dylib -verify_arch arm64
+          xcrun vtool -show-build output/CyberAuth.dylib
+          nm -gU output/CyberAuth.dylib | tee build/exported-symbols.txt
+          grep -q '_CyberAuthStart' build/exported-symbols.txt
 
-      - name: Upload build outputs
+      - name: Upload standalone dylib
         uses: actions/upload-artifact@v4
         with:
-          name: Cyber-Dylib-build
+          name: CyberAuth-iOS-arm64
           path: output/CyberAuth.dylib
           if-no-files-found: error
+          retention-days: 30
