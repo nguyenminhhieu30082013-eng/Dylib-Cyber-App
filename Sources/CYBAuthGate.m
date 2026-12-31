@@ -182,7 +182,7 @@ static void CYBSaveKey(NSString *key) {
             for (UIWindow *candidate in activeScene.windows) {
                 if (candidate.isKeyWindow && !candidate.hidden) { hostWindow = candidate; break; }
             }
-        } else if (UIApplication.sharedApplication.connectedScenes.count == 0) {
+        } else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
             for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
@@ -192,9 +192,10 @@ static void CYBSaveKey(NSString *key) {
         }
 
         if (!activeScene && !hostWindow) {
+            NSLog(@"[CyberAuth] Waiting for host app window; retrying");
             if (!CYBGateRetryScheduled) {
                 CYBGateRetryScheduled = YES;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     CYBGateRetryScheduled = NO;
                     [self presentIfNeeded];
                 });
@@ -247,7 +248,14 @@ static void CYBSaveKey(NSString *key) {
 __attribute__((constructor)) static void CYBInitializeAuthGate(void) {
     @autoreleasepool {
         dispatch_async(dispatch_get_main_queue(), ^{
+            NSLog(@"[CyberAuth] Dylib constructor executed");
             NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            [center addObserverForName:UIApplicationDidFinishLaunchingNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(__unused NSNotification *note) {
+                [CYBAuthGate presentIfNeeded];
+            }];
             [center addObserverForName:UIApplicationDidBecomeActiveNotification
                                 object:nil
                                  queue:NSOperationQueue.mainQueue
@@ -255,6 +263,12 @@ __attribute__((constructor)) static void CYBInitializeAuthGate(void) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     [CYBAuthGate presentIfNeeded];
                 });
+            }];
+            [center addObserverForName:UISceneWillEnterForegroundNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(__unused NSNotification *note) {
+                [CYBAuthGate presentIfNeeded];
             }];
             [center addObserverForName:UISceneDidActivateNotification
                                 object:nil
