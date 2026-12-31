@@ -44,6 +44,14 @@ static NSString * const CYBVerifyURL = @"https://cyber---sever.hk5ypn8wvy-437.wo
             return;
         }
 
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        if (![httpResponse isKindOfClass:NSHTTPURLResponse.class] || httpResponse.statusCode != 200) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(NO, @"Cyber - Sever từ chối xác thực KEY.", 0);
+            });
+            return;
+        }
+
         NSDictionary *payload = (NSDictionary *)object;
         BOOL valid = [payload[@"ok"] respondsToSelector:@selector(boolValue)] && [payload[@"ok"] boolValue];
         NSString *message = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : (valid ? @"Xác thực KEY thành công." : @"KEY không hợp lệ hoặc đã hết hạn.");
