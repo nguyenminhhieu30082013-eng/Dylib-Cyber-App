@@ -4,7 +4,7 @@
 
 static NSString * const CYBKeychainService = @"com.cyber.auth";
 // Only activate the injected gate inside the intended host application.
-static NSString * const CYBTargetBundleIdentifier = @"com.apple.mobile.tinhbatlucdev";
+static NSString * const CYBTargetBundleIdentifier = @"com.Cyber.tinhbatlucdev";
 static NSString * const CYBKeychainAccount = @"verified-key";
 static UIWindow *CYBGateWindow = nil;
 static __weak UIWindow *CYBPreviousKeyWindow = nil;
@@ -78,85 +78,208 @@ static void CYBSaveKey(NSString *key) {
 @implementation CYBAuthScreen
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.025 green:0.045 blue:0.075 alpha:1.0];
+    self.view.backgroundColor = [UIColor colorWithRed:5.0/255.0 green:11.0/255.0 blue:24.0/255.0 alpha:1];
     self.modalPresentationStyle = UIModalPresentationFullScreen;
+
+    // Background glow layers matching Cyber - GetKey.
+    CAGradientLayer *background = [CAGradientLayer layer];
+    background.frame = self.view.bounds;
+    background.colors = @[
+        (__bridge id)[UIColor colorWithRed:5.0/255.0 green:11.0/255.0 blue:24.0/255.0 alpha:1].CGColor,
+        (__bridge id)[UIColor colorWithRed:8.0/255.0 green:22.0/255.0 blue:42.0/255.0 alpha:1].CGColor
+    ];
+    background.startPoint = CGPointMake(0.5, 0);
+    background.endPoint = CGPointMake(0.5, 1);
+    [self.view.layer insertSublayer:background atIndex:0];
+
+    UIView *glow = [UIView new];
+    glow.translatesAutoresizingMaskIntoConstraints = NO;
+    glow.backgroundColor = [UIColor colorWithRed:0.08 green:0.85 blue:0.62 alpha:0.12];
+    glow.layer.cornerRadius = 150;
+    glow.layer.shadowColor = [UIColor colorWithRed:0.08 green:0.85 blue:0.62 alpha:1].CGColor;
+    glow.layer.shadowRadius = 85;
+    glow.layer.shadowOpacity = 0.55;
+    glow.layer.shadowOffset = CGSizeZero;
+    [self.view addSubview:glow];
 
     UIView *panel = [UIView new];
     panel.translatesAutoresizingMaskIntoConstraints = NO;
-    panel.backgroundColor = [UIColor colorWithRed:0.045 green:0.085 blue:0.12 alpha:1.0];
-    panel.layer.cornerRadius = 22;
+    panel.backgroundColor = [UIColor colorWithRed:16.0/255.0 green:28.0/255.0 blue:52.0/255.0 alpha:0.96];
+    panel.layer.cornerRadius = 28;
     panel.layer.borderWidth = 1;
-    panel.layer.borderColor = [UIColor colorWithRed:0.1 green:0.9 blue:0.75 alpha:0.65].CGColor;
+    panel.layer.borderColor = [UIColor colorWithRed:110.0/255.0 green:1 blue:200.0/255.0 alpha:0.28].CGColor;
+    panel.layer.shadowColor = UIColor.blackColor.CGColor;
+    panel.layer.shadowOpacity = 0.42;
+    panel.layer.shadowRadius = 28;
+    panel.layer.shadowOffset = CGSizeMake(0, 16);
     [self.view addSubview:panel];
+
+    UIView *logo = [UIView new];
+    logo.translatesAutoresizingMaskIntoConstraints = NO;
+    logo.backgroundColor = [UIColor colorWithRed:61.0/255.0 green:1 blue:176.0/255.0 alpha:1];
+    logo.layer.cornerRadius = 25;
+    logo.layer.shadowColor = [UIColor colorWithRed:61.0/255.0 green:1 blue:176.0/255.0 alpha:1].CGColor;
+    logo.layer.shadowOpacity = 0.45;
+    logo.layer.shadowRadius = 20;
+    [panel addSubview:logo];
+
+    UIImageView *shield = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"lock.shield"]];
+    shield.translatesAutoresizingMaskIntoConstraints = NO;
+    shield.tintColor = [UIColor colorWithRed:4.0/255.0 green:19.0/255.0 blue:31.0/255.0 alpha:1];
+    shield.contentMode = UIViewContentModeScaleAspectFit;
+    [logo addSubview:shield];
 
     UILabel *brand = [UILabel new];
     brand.translatesAutoresizingMaskIntoConstraints = NO;
-    brand.text = @"CYBER";
-    brand.textColor = [UIColor colorWithRed:0.2 green:1 blue:0.78 alpha:1];
-    brand.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBlack];
+    brand.text = @"Cyber App";
+    brand.textColor = [UIColor colorWithRed:242.0/255.0 green:248.0/255.0 blue:1 alpha:1];
+    brand.font = [UIFont systemFontOfSize:35 weight:UIFontWeightHeavy];
     brand.textAlignment = NSTextAlignmentCenter;
     [panel addSubview:brand];
 
     UILabel *subtitle = [UILabel new];
     subtitle.translatesAutoresizingMaskIntoConstraints = NO;
-    subtitle.text = @"XÁC THỰC KEY";
-    subtitle.textColor = UIColor.whiteColor;
-    subtitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    subtitle.text = @"Nhập key để mở khóa ứng dụng";
+    subtitle.textColor = [UIColor colorWithRed:168.0/255.0 green:189.0/255.0 blue:219.0/255.0 alpha:1];
+    subtitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     subtitle.textAlignment = NSTextAlignmentCenter;
     [panel addSubview:subtitle];
 
+    UILabel *keyLabel = [UILabel new];
+    keyLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    keyLabel.text = @"Key kích hoạt";
+    keyLabel.textColor = UIColor.whiteColor;
+    keyLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [panel addSubview:keyLabel];
+
     self.keyField = [UITextField new];
     self.keyField.translatesAutoresizingMaskIntoConstraints = NO;
-    self.keyField.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
-    self.keyField.textColor = UIColor.whiteColor;
-    self.keyField.tintColor = [UIColor colorWithRed:0.2 green:1 blue:0.78 alpha:1];
-    self.keyField.layer.cornerRadius = 12;
+    self.keyField.backgroundColor = [UIColor colorWithRed:7.0/255.0 green:15.0/255.0 blue:33.0/255.0 alpha:1];
+    self.keyField.textColor = [UIColor colorWithRed:242.0/255.0 green:248.0/255.0 blue:1 alpha:1];
+    self.keyField.tintColor = [UIColor colorWithRed:61.0/255.0 green:1 blue:176.0/255.0 alpha:1];
+    self.keyField.textAlignment = NSTextAlignmentCenter;
+    self.keyField.font = [UIFont monospacedSystemFontOfSize:16 weight:UIFontWeightSemibold];
+    self.keyField.layer.cornerRadius = 14;
     self.keyField.layer.borderWidth = 1;
-    self.keyField.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
-    self.keyField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 1)];
+    self.keyField.layer.borderColor = [UIColor colorWithRed:79.0/255.0 green:107.0/255.0 blue:153.0/255.0 alpha:1].CGColor;
+    self.keyField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 1)];
     self.keyField.leftViewMode = UITextFieldViewModeAlways;
     self.keyField.placeholder = @"CYBER-XXXXXX-XXXXXX-XXXXXX";
-    self.keyField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:self.keyField.placeholder attributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:0.38]}];
+    self.keyField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:self.keyField.placeholder attributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:0.42], NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}];
     self.keyField.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
     self.keyField.autocorrectionType = UITextAutocorrectionTypeNo;
+    self.keyField.spellCheckingType = UITextSpellCheckingTypeNo;
     self.keyField.returnKeyType = UIReturnKeyGo;
     self.keyField.delegate = (id<UITextFieldDelegate>)self;
     [panel addSubview:self.keyField];
 
     self.statusLabel = [UILabel new];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.65];
-    self.statusLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    self.statusLabel.textColor = [UIColor colorWithRed:1 green:210.0/255.0 blue:122.0/255.0 alpha:1];
+    self.statusLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
     self.statusLabel.numberOfLines = 0;
-    self.statusLabel.text = @"Nhập KEY để tiếp tục vào ứng dụng.";
+    self.statusLabel.text = @"";
     [panel addSubview:self.statusLabel];
 
     self.verifyButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.verifyButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.verifyButton.backgroundColor = [UIColor colorWithRed:0.12 green:0.88 blue:0.7 alpha:1];
-    self.verifyButton.layer.cornerRadius = 12;
+    self.verifyButton.backgroundColor = [UIColor colorWithRed:61.0/255.0 green:1 blue:176.0/255.0 alpha:1];
+    self.verifyButton.layer.cornerRadius = 14;
+    self.verifyButton.layer.shadowColor = [UIColor colorWithRed:34.0/255.0 green:184.0/255.0 blue:1 alpha:1].CGColor;
+    self.verifyButton.layer.shadowOpacity = 0.28;
+    self.verifyButton.layer.shadowRadius = 14;
+    self.verifyButton.layer.shadowOffset = CGSizeMake(0, 6);
     [self.verifyButton setTitle:@"XÁC THỰC KEY" forState:UIControlStateNormal];
-    [self.verifyButton setTitleColor:[UIColor colorWithRed:0.01 green:0.07 blue:0.07 alpha:1] forState:UIControlStateNormal];
-    self.verifyButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    [self.verifyButton setTitleColor:[UIColor colorWithRed:4.0/255.0 green:19.0/255.0 blue:31.0/255.0 alpha:1] forState:UIControlStateNormal];
+    self.verifyButton.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
     [self.verifyButton addTarget:self action:@selector(verifyTapped) forControlEvents:UIControlEventTouchUpInside];
     [panel addSubview:self.verifyButton];
 
+    UIButton *contactButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    contactButton.translatesAutoresizingMaskIntoConstraints = NO;
+    contactButton.layer.cornerRadius = 12;
+    contactButton.layer.borderWidth = 1;
+    contactButton.layer.borderColor = [UIColor colorWithRed:56.0/255.0 green:83.0/255.0 blue:127.0/255.0 alpha:1].CGColor;
+    [contactButton setTitle:@"Liên hệ Admin" forState:UIControlStateNormal];
+    [contactButton setTitleColor:[UIColor colorWithRed:201.0/255.0 green:251.0/255.0 blue:230.0/255.0 alpha:1] forState:UIControlStateNormal];
+    contactButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [contactButton addTarget:self action:@selector(openAdminContact) forControlEvents:UIControlEventTouchUpInside];
+    [panel addSubview:contactButton];
+
+    UIView *separator = [UIView new];
+    separator.translatesAutoresizingMaskIntoConstraints = NO;
+    separator.backgroundColor = [UIColor colorWithRed:38.0/255.0 green:58.0/255.0 blue:94.0/255.0 alpha:1];
+    [panel addSubview:separator];
+
+    UILabel *footer = [UILabel new];
+    footer.translatesAutoresizingMaskIntoConstraints = NO;
+    footer.text = @"Phát triển bởi TinhBatLuc Dev";
+    footer.textColor = [UIColor colorWithRed:168.0/255.0 green:189.0/255.0 blue:219.0/255.0 alpha:1];
+    footer.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    footer.textAlignment = NSTextAlignmentCenter;
+    [panel addSubview:footer];
+
     [NSLayoutConstraint activateConstraints:@[
-        [panel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor], [panel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24], [panel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
-        [brand.topAnchor constraintEqualToAnchor:panel.topAnchor constant:30], [brand.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16], [brand.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
-        [subtitle.topAnchor constraintEqualToAnchor:brand.bottomAnchor constant:8], [subtitle.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16], [subtitle.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
-        [self.keyField.topAnchor constraintEqualToAnchor:subtitle.bottomAnchor constant:28], [self.keyField.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20], [self.keyField.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20], [self.keyField.heightAnchor constraintEqualToConstant:52],
-        [self.statusLabel.topAnchor constraintEqualToAnchor:self.keyField.bottomAnchor constant:14], [self.statusLabel.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20], [self.statusLabel.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20],
-        [self.verifyButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:20], [self.verifyButton.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20], [self.verifyButton.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20], [self.verifyButton.heightAnchor constraintEqualToConstant:50], [self.verifyButton.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-24]
+        [glow.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [glow.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-80],
+        [glow.widthAnchor constraintEqualToConstant:220], [glow.heightAnchor constraintEqualToConstant:220],
+        [panel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [panel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+        [panel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
+        [logo.topAnchor constraintEqualToAnchor:panel.topAnchor constant:28],
+        [logo.centerXAnchor constraintEqualToAnchor:panel.centerXAnchor],
+        [logo.widthAnchor constraintEqualToConstant:82], [logo.heightAnchor constraintEqualToConstant:82],
+        [shield.centerXAnchor constraintEqualToAnchor:logo.centerXAnchor],
+        [shield.centerYAnchor constraintEqualToAnchor:logo.centerYAnchor],
+        [shield.widthAnchor constraintEqualToConstant:43], [shield.heightAnchor constraintEqualToConstant:43],
+        [brand.topAnchor constraintEqualToAnchor:logo.bottomAnchor constant:12],
+        [brand.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12],
+        [brand.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12],
+        [subtitle.topAnchor constraintEqualToAnchor:brand.bottomAnchor constant:5],
+        [subtitle.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12],
+        [subtitle.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12],
+        [keyLabel.topAnchor constraintEqualToAnchor:subtitle.bottomAnchor constant:23],
+        [keyLabel.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:24],
+        [self.keyField.topAnchor constraintEqualToAnchor:keyLabel.bottomAnchor constant:9],
+        [self.keyField.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:22],
+        [self.keyField.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-22],
+        [self.keyField.heightAnchor constraintEqualToConstant:54],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:self.keyField.bottomAnchor constant:10],
+        [self.statusLabel.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:20],
+        [self.statusLabel.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-20],
+        [self.verifyButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:14],
+        [self.verifyButton.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:22],
+        [self.verifyButton.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-22],
+        [self.verifyButton.heightAnchor constraintEqualToConstant:54],
+        [contactButton.topAnchor constraintEqualToAnchor:self.verifyButton.bottomAnchor constant:12],
+        [contactButton.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:22],
+        [contactButton.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-22],
+        [contactButton.heightAnchor constraintEqualToConstant:46],
+        [separator.topAnchor constraintEqualToAnchor:contactButton.bottomAnchor constant:18],
+        [separator.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:22],
+        [separator.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-22],
+        [separator.heightAnchor constraintEqualToConstant:1],
+        [footer.topAnchor constraintEqualToAnchor:separator.bottomAnchor constant:12],
+        [footer.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12],
+        [footer.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12],
+        [footer.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-18]
     ]];
+
     self.keyField.text = @"";
     if (self.checkingSavedKey) {
         self.keyField.hidden = YES;
+        keyLabel.hidden = YES;
         self.verifyButton.hidden = YES;
-        self.statusLabel.text = @"Đang kiểm tra KEY đã lưu với Cyber - Sever...";
-        self.statusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.75];
+        contactButton.hidden = YES;
+        self.statusLabel.text = @"Đang đồng bộ trạng thái KEY với Cyber - Sever...";
+        self.statusLabel.textColor = [UIColor colorWithRed:168.0/255.0 green:189.0/255.0 blue:219.0/255.0 alpha:1];
     }
+}
+
+- (void)openAdminContact {
+    NSURL *url = [NSURL URLWithString:@"https://zalo.me/84362627341"];
+    if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
 - (void)showKeyEntryWithMessage:(NSString *)message {
