@@ -1,30 +1,28 @@
 # Cyber Dylib
 
-Dự án dylib iOS độc lập, dùng Theos để biên dịch target `CyberAuth`.
+Standalone iOS arm64 authentication dylib. This repository builds `CyberAuth.dylib` only; it does not build or package an IPA.
 
-## Kết nối Cyber - Sever
+## Authentication flow
 
-- Endpoint: `POST https://cyber---sever.hk5ypn8wvy-437.workers.dev/api/verify`
-- Request JSON: `{"key":"CYBER-..."}`
-- Server là nguồn quyết định KEY còn hạn, vĩnh viễn, bị thu hồi hay hết hạn.
-- KEY được lưu trong iOS Keychain sau khi xác thực thành công; mỗi lần gọi cổng xác thực, KEY lưu sẽ được kiểm tra lại với máy chủ.
+- Uses the SASUKE Auth Dylib launch-gate pattern: constructor bootstrap, delayed retries, foreground/scene lifecycle callbacks, and a dedicated high-level `UIWindow` that covers the host app.
+- The Cyber-branded native key screen is shown until the KEY is accepted by Cyber - Sever.
+- Saved KEY is stored in Keychain and revalidated with Cyber - Sever whenever the gate is presented after launch/foreground activation.
+- Server-provided expiry is normalized from Unix seconds or milliseconds, cached locally, and schedules a blocking gate when the expiry time is reached. A permanent KEY is represented by `expires_at: 0`.
+- Invalid, expired, revoked, or unverifiable KEY leaves the gate visible; failed verification never dismisses the overlay.
 
-## Giao diện và tích hợp
+## Cyber - Sever API
 
-- `Sources/CYBAuthGate.h/.m`: giao diện xác thực Cyber tông xanh đen/neon và cơ chế kiểm tra KEY đã lưu.
-- `Sources/CYBKeyClient.h/.m`: client gọi API xác thực.
-- Dylib có constructor tự khởi chạy cổng xác thực khi được ESign nạp vào ứng dụng; nó chờ ứng dụng chuyển sang trạng thái active rồi mới hiển thị giao diện.
-- Nếu ứng dụng đích do bạn sở hữu/được phép kiểm thử, có thể gọi thêm `[CYBAuthGate presentIfNeeded]` từ app. Cổng xác thực sẽ hiện khi chưa có KEY hợp lệ hoặc khi máy chủ báo KEY hết hạn/thu hồi.
-- Lưu ý: chỉ chép file `.dylib` vào máy không làm nó tự chạy. Trong ESign phải thêm/inject Dylib vào đúng IPA/app đích rồi ký lại ứng dụng. Dylib này không tự vượt qua giới hạn library validation hoặc cơ chế bảo vệ của iOS.
+- `POST https://cyber---sever.hk5ypn8wvy-437.workers.dev/api/verify`
+- JSON request: `{ "key": "CYBER-..." }`
+- Expected JSON success: `{ "ok": true, "message": "...", "expires_at": 0 }` for a permanent KEY, or a future Unix timestamp for a time-limited KEY.
 
-## Biên dịch
+## Build
 
-Yêu cầu môi trường Theos và iOS SDK:
+GitHub Actions workflow: `.github/workflows/build-dylib.yml`.
 
-```sh
-make package
-```
+- Output artifact: `Cyber-Dylib-build`
+- Binary: `CyberAuth.dylib`
+- Target: iOS arm64
+- No IPA build step is present.
 
-## Trạng thái
-
-Đã có mã nguồn client API và giao diện/cổng xác thực. Chưa chạy biên dịch Theos, chưa có file dylib đã build và chưa có cấu hình injection filter.
+Compilation success confirms the dylib artifact was produced; runtime injection and behavior must still be verified in the target app with ESign.
