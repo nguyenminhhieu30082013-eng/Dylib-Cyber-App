@@ -172,23 +172,27 @@ static void CYBSaveKey(NSString *key) {
  if(![m.name isEqualToString:@"cyber"]||![m.body isKindOfClass:NSDictionary.class])return;
  NSDictionary *body=m.body;
  if([body[@"action"] isEqualToString:@"remoteVerified"]) {
+  // Accept only a success notification from the official GetKey page's main frame.
+  WKFrameInfo *frame = m.frameInfo;
+  WKSecurityOrigin *origin = frame.securityOrigin;
+  if (!frame.isMainFrame || ![origin.protocol isEqualToString:@"https"] ||
+      ![origin.host isEqualToString:@"cyber---getkey.hk5ypn8wvy-437.workers.dev"]) {
+   NSLog(@"[CyberAuth] Rejected verification message from an untrusted frame/origin");
+   return;
+  }
   if(self.busy)return;
   NSString *remoteKey=[[[body[@"key"] description] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
-  if(!remoteKey.length)return;
-  self.busy=YES;
-  [CYBKeyClient verifyKey:remoteKey completion:^(BOOL valid,NSString *message,NSTimeInterval expiry) {
-   self.busy=NO;
-   NSTimeInterval e=CYBNormalizeExpiry(expiry);
-   BOOL ok=valid&&(e==0||e>NSDate.date.timeIntervalSince1970);
-   if(ok) {
-    CYBSaveKey(remoteKey); CYBUnlimitedKey=(e==0);
-    if(e==0)[[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey];
-    else {[[NSUserDefaults standardUserDefaults]setDouble:e forKey:CYBExpiryDefaultsKey];CYBScheduleExpiryGate(e);}
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(self.onVerified)self.onVerified();});
-   } else {
-    CYBDeleteKey(); [[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey]; CYBUnlimitedKey=NO;
-   }
-  }];
+  id expiryValue = body[@"expires_at"];
+  if(!remoteKey.length || ![expiryValue respondsToSelector:@selector(doubleValue)])return;
+  NSTimeInterval e=CYBNormalizeExpiry([expiryValue doubleValue]);
+  BOOL ok=(e==0 || e>NSDate.date.timeIntervalSince1970);
+  if(!ok)return;
+  CYBSaveKey(remoteKey);
+  CYBUnlimitedKey=(e==0);
+  if(e==0)[[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey];
+  else {[[NSUserDefaults standardUserDefaults]setDouble:e forKey:CYBExpiryDefaultsKey];CYBScheduleExpiryGate(e);}
+  NSLog(@"[CyberAuth] Official GetKey page confirmed a valid KEY; unlocking host app");
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(self.onVerified)self.onVerified();});
   return;
  }
  if(self.busy||![body[@"action"] isEqualToString:@"verify"])return;
