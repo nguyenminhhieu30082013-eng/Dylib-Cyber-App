@@ -13,8 +13,9 @@ Dự án dylib iOS độc lập, dùng Theos để biên dịch target `CyberAut
 
 - `Sources/CYBAuthGate.h/.m`: giao diện xác thực Cyber tông xanh đen/neon và cơ chế kiểm tra KEY đã lưu.
 - `Sources/CYBKeyClient.h/.m`: client gọi API xác thực.
-- Trong ứng dụng iOS do bạn sở hữu/được phép kiểm thử, gọi `[CYBAuthGate presentIfNeeded]` sau khi màn hình chính sẵn sàng. Cổng xác thực sẽ hiện khi chưa có KEY hợp lệ hoặc khi máy chủ báo KEY hết hạn/thu hồi.
-- Chưa bật tự động inject vào tiến trình nào; cần cấu hình Bundle ID đích được cho phép trước khi tạo gói tweak để tránh nạp vào ứng dụng ngoài phạm vi.
+- Dylib có constructor tự khởi chạy cổng xác thực khi được ESign nạp vào ứng dụng; nó chờ ứng dụng chuyển sang trạng thái active rồi mới hiển thị giao diện.
+- Nếu ứng dụng đích do bạn sở hữu/được phép kiểm thử, có thể gọi thêm `[CYBAuthGate presentIfNeeded]` từ app. Cổng xác thực sẽ hiện khi chưa có KEY hợp lệ hoặc khi máy chủ báo KEY hết hạn/thu hồi.
+- Lưu ý: chỉ chép file `.dylib` vào máy không làm nó tự chạy. Trong ESign phải thêm/inject Dylib vào đúng IPA/app đích rồi ký lại ứng dụng. Dylib này không tự vượt qua giới hạn library validation hoặc cơ chế bảo vệ của iOS.
 
 ## Biên dịch
 
