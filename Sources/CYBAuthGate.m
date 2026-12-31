@@ -4,7 +4,9 @@
 
 static NSString * const CYBKeychainService = @"com.cyber.auth";
 static NSString * const CYBKeychainAccount = @"verified-key";
-static BOOL CYBGateAttempted = NO;
+static UIWindow *CYBGateWindow = nil;
+static __weak UIWindow *CYBPreviousKeyWindow = nil;
+static BOOL CYBGateRetryScheduled = NO;
 
 @interface CYBAuthScreen : UIViewController
 @property (nonatomic, strong) UITextField *keyField;
@@ -12,6 +14,7 @@ static BOOL CYBGateAttempted = NO;
 @property (nonatomic, strong) UIButton *verifyButton;
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, assign) BOOL checkingSavedKey;
+@property (nonatomic, copy) dispatch_block_t onVerified;
 - (void)showKeyEntryWithMessage:(NSString *)message;
 @end
 
@@ -150,7 +153,7 @@ static void CYBSaveKey(NSString *key) {
         if (valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970)) {
             CYBSaveKey(key);
             self.statusLabel.textColor = [UIColor colorWithRed:0.2 green:1 blue:0.65 alpha:1];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self dismissViewControllerAnimated:YES completion:nil]; });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (self.onVerified) self.onVerified(); });
         } else {
             CYBSaveKey(@"");
             self.statusLabel.textColor = [UIColor colorWithRed:1 green:0.35 blue:0.4 alpha:1];
@@ -160,45 +163,87 @@ static void CYBSaveKey(NSString *key) {
 @end
 
 @implementation CYBAuthGate
+
 + (void)presentIfNeeded {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (CYBGateAttempted) return;
-        UIWindow *window = nil;
+        if (CYBGateWindow && !CYBGateWindow.hidden) return;
+
+        UIWindowScene *activeScene = nil;
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:UIWindowScene.class]) {
-                for (UIWindow *candidate in ((UIWindowScene *)scene).windows) if (candidate.isKeyWindow) { window = candidate; break; }
+            if ([scene isKindOfClass:UIWindowScene.class] &&
+                scene.activationState == UISceneActivationStateForegroundActive) {
+                activeScene = (UIWindowScene *)scene;
+                break;
             }
-            if (window) break;
         }
-        UIViewController *root = window.rootViewController;
-        while (root.presentedViewController) root = root.presentedViewController;
-        if (!root || [root isKindOfClass:CYBAuthScreen.class]) return;
-        CYBGateAttempted = YES;
+
+        UIWindow *hostWindow = nil;
+        if (activeScene) {
+            for (UIWindow *candidate in activeScene.windows) {
+                if (candidate.isKeyWindow && !candidate.hidden) { hostWindow = candidate; break; }
+            }
+        } else if (UIApplication.sharedApplication.connectedScenes.count == 0) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
+                if (candidate.isKeyWindow && !candidate.hidden) { hostWindow = candidate; break; }
+            }
+#pragma clang diagnostic pop
+        }
+
+        if (!activeScene && !hostWindow) {
+            if (!CYBGateRetryScheduled) {
+                CYBGateRetryScheduled = YES;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    CYBGateRetryScheduled = NO;
+                    [self presentIfNeeded];
+                });
+            }
+            return;
+        }
+
+        CYBGateRetryScheduled = NO;
+        CYBPreviousKeyWindow = hostWindow;
+        UIWindow *gateWindow = activeScene ? [[UIWindow alloc] initWithWindowScene:activeScene]
+                                           : [[UIWindow alloc] initWithFrame:hostWindow.bounds];
+        gateWindow.windowLevel = UIWindowLevelAlert + 1.0;
+        gateWindow.backgroundColor = UIColor.blackColor;
 
         NSString *savedKey = CYBLoadKey();
         CYBAuthScreen *screen = [CYBAuthScreen new];
         screen.checkingSavedKey = (savedKey.length > 0);
-        // Present the full-screen gate before contacting the server. The host app
-        // remains covered until the saved key is confirmed as active.
-        [root presentViewController:screen animated:NO completion:^{
-            if (savedKey.length == 0) return;
+        screen.onVerified = ^{
+            UIWindow *closingWindow = CYBGateWindow;
+            closingWindow.hidden = YES;
+            closingWindow.rootViewController = nil;
+            CYBGateWindow = nil;
+            [CYBPreviousKeyWindow makeKeyWindow];
+            CYBPreviousKeyWindow = nil;
+        };
+
+        gateWindow.rootViewController = screen;
+        CYBGateWindow = gateWindow;
+        [gateWindow makeKeyAndVisible];
+        NSLog(@"[CyberAuth] Dedicated authentication window presented");
+
+        if (savedKey.length > 0) {
             [CYBKeyClient verifyKey:savedKey completion:^(BOOL valid, NSString * _Nullable message, NSTimeInterval expiresAt) {
                 BOOL active = valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970);
                 if (active) {
-                    [screen dismissViewControllerAnimated:NO completion:nil];
+                    if (screen.onVerified) screen.onVerified();
                 } else {
                     CYBSaveKey(@"");
                     [screen showKeyEntryWithMessage:(message.length ? message : @"KEY đã hết hạn hoặc bị thu hồi. Vui lòng nhập KEY mới.")];
                 }
             }];
-        }];
+        }
     });
 }
+
 @end
 
-
-// ESign only loads a dylib; it does not call its exported Objective-C methods.
-// Start the auth gate automatically once the host app becomes active.
+// Match SASUKE Auth's lifecycle-driven overlay-window startup. The gate is
+// retried until the host app has an active scene/window, then stays above it.
 __attribute__((constructor)) static void CYBInitializeAuthGate(void) {
     @autoreleasepool {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -207,15 +252,19 @@ __attribute__((constructor)) static void CYBInitializeAuthGate(void) {
                                 object:nil
                                  queue:NSOperationQueue.mainQueue
                             usingBlock:^(__unused NSNotification *note) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     [CYBAuthGate presentIfNeeded];
                 });
             }];
-            if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [CYBAuthGate presentIfNeeded];
-                });
-            }
+            [center addObserverForName:UISceneDidActivateNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(__unused NSNotification *note) {
+                [CYBAuthGate presentIfNeeded];
+            }];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [CYBAuthGate presentIfNeeded];
+            });
         });
     }
 }
