@@ -76,32 +76,14 @@ static void CYBSaveKey(NSString *key) {
 - (void)viewDidAppear:(BOOL)animated {
  [super viewDidAppear:animated];
  if (!self.htmlLoadStarted) [self loadAuthHTML];
- __weak typeof(self) weakSelf = self;
- dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-  if (weakSelf && !weakSelf.htmlLoaded && weakSelf.view.window) {
-   NSLog(@"[CyberAuth] HTML did not finish loading; enabling native fallback");
-   [weakSelf showNativeFallback];
-  }
- });
 }
 - (void)loadAuthHTML {
  if (self.htmlLoadStarted) return;
  self.htmlLoadStarted = YES;
- extern unsigned char Sources_CYBGetKey_html[];
- extern unsigned int Sources_CYBGetKey_html_len;
- if (Sources_CYBGetKey_html_len == 0) {
-  NSLog(@"[CyberAuth] Embedded GetKey HTML is empty");
-  [self showNativeFallback];
-  return;
- }
- NSString *html = [[NSString alloc] initWithBytes:Sources_CYBGetKey_html length:Sources_CYBGetKey_html_len encoding:NSUTF8StringEncoding];
- if (!html || html.length == 0) {
-  NSLog(@"[CyberAuth] Embedded GetKey HTML could not be decoded");
-  [self showNativeFallback];
-  return;
- }
- NSLog(@"[CyberAuth] Loading embedded GetKey HTML (%u bytes)", Sources_CYBGetKey_html_len);
- [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
+ NSURL *url = [NSURL URLWithString:@"https://cyber---sever.hk5ypn8wvy-437.workers.dev/"];
+ if (!url) { NSLog(@"[CyberAuth] Invalid Cyber - Sever page URL"); return; }
+ NSLog(@"[CyberAuth] Loading official Cyber - Sever authentication page");
+ [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
  self.htmlLoaded = YES;
@@ -109,11 +91,11 @@ static void CYBSaveKey(NSString *key) {
 }
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
  NSLog(@"[CyberAuth] GetKey HTML provisional load failed: %@", error);
- [self showNativeFallback];
+ NSLog(@"[CyberAuth] Remote page load failed: %@", error);
 }
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
  NSLog(@"[CyberAuth] GetKey HTML load failed: %@", error);
- [self showNativeFallback];
+ NSLog(@"[CyberAuth] Remote page navigation failed: %@", error);
 }
 - (void)showNativeFallback {
  if (self.fallbackField || !self.isViewLoaded || !self.view.window) return;
