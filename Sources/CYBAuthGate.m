@@ -67,7 +67,11 @@ static void CYBSaveKey(NSString *key) {
 @implementation CYBAuthScreen
 - (void)viewDidLoad {
  [super viewDidLoad]; self.view.backgroundColor=[UIColor colorWithRed:5.0/255 green:11.0/255 blue:24.0/255 alpha:1];
- WKWebViewConfiguration *cfg=[WKWebViewConfiguration new]; [cfg.userContentController addScriptMessageHandler:self name:@"cyber"];
+ WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
+ NSString *bridgeScript = @"(function(){var originalFetch=window.fetch;window.fetch=function(){var args=arguments;return originalFetch.apply(this,args).then(function(response){try{var init=args[1]||{};var body=typeof init.body==='string'?JSON.parse(init.body):{};response.clone().json().then(function(data){if(data&&data.ok&&body.key&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.cyber){window.webkit.messageHandlers.cyber.postMessage({action:'remoteVerified',key:body.key});}}).catch(function(){});}catch(e){}return response;});};})();";
+ WKUserScript *bridge = [[WKUserScript alloc] initWithSource:bridgeScript injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
+ [cfg.userContentController addUserScript:bridge];
+ [cfg.userContentController addScriptMessageHandler:self name:@"cyber"];
  self.webView=[[WKWebView alloc]initWithFrame:CGRectZero configuration:cfg]; self.webView.translatesAutoresizingMaskIntoConstraints=NO;
  self.webView.opaque=NO; self.webView.backgroundColor=self.view.backgroundColor; self.webView.scrollView.backgroundColor=self.view.backgroundColor; self.webView.navigationDelegate=self;
  [self.view addSubview:self.webView];
@@ -80,9 +84,9 @@ static void CYBSaveKey(NSString *key) {
 - (void)loadAuthHTML {
  if (self.htmlLoadStarted) return;
  self.htmlLoadStarted = YES;
- NSURL *url = [NSURL URLWithString:@"https://cyber---sever.hk5ypn8wvy-437.workers.dev/"];
+ NSURL *url = [NSURL URLWithString:@"https://cyber---getkey.hk5ypn8wvy-437.workers.dev/"];
  if (!url) { NSLog(@"[CyberAuth] Invalid Cyber - Sever page URL"); return; }
- NSLog(@"[CyberAuth] Loading official Cyber - Sever authentication page");
+ NSLog(@"[CyberAuth] Loading official Cyber - GetKey authentication page");
  [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
@@ -168,8 +172,29 @@ static void CYBSaveKey(NSString *key) {
 }
 - (void)dealloc { [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"cyber"]; }
 - (void)userContentController:(WKUserContentController *)u didReceiveScriptMessage:(WKScriptMessage *)m {
- if(![m.name isEqualToString:@"cyber"]||![m.body isKindOfClass:NSDictionary.class]||self.busy)return;
- NSDictionary *body=m.body; if(![body[@"action"] isEqualToString:@"verify"])return;
+ if(![m.name isEqualToString:@"cyber"]||![m.body isKindOfClass:NSDictionary.class])return;
+ NSDictionary *body=m.body;
+ if([body[@"action"] isEqualToString:@"remoteVerified"]) {
+  if(self.busy)return;
+  NSString *remoteKey=[[[body[@"key"] description] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
+  if(!remoteKey.length)return;
+  self.busy=YES;
+  [CYBKeyClient verifyKey:remoteKey completion:^(BOOL valid,NSString *message,NSTimeInterval expiry) {
+   self.busy=NO;
+   NSTimeInterval e=CYBNormalizeExpiry(expiry);
+   BOOL ok=valid&&(e==0||e>NSDate.date.timeIntervalSince1970);
+   if(ok) {
+    CYBSaveKey(remoteKey); CYBUnlimitedKey=(e==0);
+    if(e==0)[[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey];
+    else {[[NSUserDefaults standardUserDefaults]setDouble:e forKey:CYBExpiryDefaultsKey];CYBScheduleExpiryGate(e);}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(self.onVerified)self.onVerified();});
+   } else {
+    CYBDeleteKey(); [[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey]; CYBUnlimitedKey=NO;
+   }
+  }];
+  return;
+ }
+ if(self.busy||![body[@"action"] isEqualToString:@"verify"])return;
  NSString *key=[[[body[@"key"] description]stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]uppercaseString]; if(!key.length)return;
  self.pendingKey=key; self.busy=YES;
  [CYBKeyClient verifyKey:key completion:^(BOOL valid,NSString *message,NSTimeInterval expiry){
