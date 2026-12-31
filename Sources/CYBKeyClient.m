@@ -55,7 +55,15 @@ static NSString * const CYBVerifyURL = @"https://cyber---sever.hk5ypn8wvy-437.wo
         NSDictionary *payload = (NSDictionary *)object;
         BOOL valid = [payload[@"ok"] respondsToSelector:@selector(boolValue)] && [payload[@"ok"] boolValue];
         NSString *message = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : (valid ? @"Xác thực KEY thành công." : @"KEY không hợp lệ hoặc đã hết hạn.");
-        NSTimeInterval expiresAt = [payload[@"expires_at"] respondsToSelector:@selector(doubleValue)] ? [payload[@"expires_at"] doubleValue] : 0;
+        id expiryValue = payload[@"expires_at"];
+        BOOL hasExpiry = [expiryValue respondsToSelector:@selector(doubleValue)];
+        NSTimeInterval expiresAt = hasExpiry ? [expiryValue doubleValue] : -1;
+
+        // Missing expiry must never be interpreted as a permanent KEY.
+        if (valid && (!hasExpiry || expiresAt < 0)) {
+            valid = NO;
+            message = @"Cyber - Sever không trả về thời hạn KEY hợp lệ.";
+        }
 
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(valid, message, expiresAt);
