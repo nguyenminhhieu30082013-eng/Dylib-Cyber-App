@@ -68,9 +68,6 @@ static void CYBSaveKey(NSString *key) {
 - (void)viewDidLoad {
  [super viewDidLoad]; self.view.backgroundColor=[UIColor colorWithRed:5.0/255 green:11.0/255 blue:24.0/255 alpha:1];
  WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
- NSString *bridgeScript = @"(function(){var originalFetch=window.fetch;window.fetch=function(){var args=arguments;return originalFetch.apply(this,args).then(function(response){try{var init=args[1]||{};var body=typeof init.body==='string'?JSON.parse(init.body):{};response.clone().json().then(function(data){if(data&&data.ok&&body.key&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.cyber){window.webkit.messageHandlers.cyber.postMessage({action:'remoteVerified',key:body.key});}}).catch(function(){});}catch(e){}return response;});};})();";
- WKUserScript *bridge = [[WKUserScript alloc] initWithSource:bridgeScript injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
- [cfg.userContentController addUserScript:bridge];
  [cfg.userContentController addScriptMessageHandler:self name:@"cyber"];
  self.webView=[[WKWebView alloc]initWithFrame:CGRectZero configuration:cfg]; self.webView.translatesAutoresizingMaskIntoConstraints=NO;
  self.webView.opaque=NO; self.webView.backgroundColor=self.view.backgroundColor; self.webView.scrollView.backgroundColor=self.view.backgroundColor; self.webView.navigationDelegate=self;
