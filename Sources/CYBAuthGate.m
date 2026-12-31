@@ -253,10 +253,34 @@ static void CYBSaveKey(NSString *key) {
      }
     }];
    }
-  } else if ([command isEqualToString:@"enter-app"] && self.verifiedForEntry) {
-   self.verifiedForEntry = NO;
-   NSLog(@"[CyberAuth] Enter App received through navigation fallback");
-   if (self.onVerified) self.onVerified();
+  } else if ([command isEqualToString:@"enter-app"]) {
+   NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+   NSString *key = @"";
+   for (NSURLQueryItem *item in parts.queryItems) if ([item.name isEqualToString:@"key"]) key = item.value ?: @"";
+   key = [key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].uppercaseString;
+   if (self.verifiedForEntry) {
+    self.verifiedForEntry = NO;
+    NSLog(@"[CyberAuth] Enter App received after native verification");
+    if (self.onVerified) self.onVerified();
+   } else if (key.length && !self.busy) {
+    self.busy = YES;
+    [CYBKeyClient verifyKey:key completion:^(BOOL valid, NSString *message, NSTimeInterval expiry) {
+     self.busy = NO;
+     NSTimeInterval e = CYBNormalizeExpiry(expiry);
+     BOOL ok = valid && (e == 0 || e > NSDate.date.timeIntervalSince1970);
+     if (ok) {
+      CYBSaveKey(key); CYBUnlimitedKey = (e == 0);
+      if (e == 0) [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+      else { [[NSUserDefaults standardUserDefaults] setDouble:e forKey:CYBExpiryDefaultsKey]; CYBScheduleExpiryGate(e); }
+      NSLog(@"[CyberAuth] Enter App key independently verified; unlocking host app");
+      if (self.onVerified) self.onVerified();
+     } else {
+      self.verifiedForEntry = NO; CYBDeleteKey();
+      [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+      [self showKeyEntryWithMessage:(message ?: @"KEY không hợp lệ hoặc đã hết hạn.")];
+     }
+    }];
+   }
   }
   handler(WKNavigationActionPolicyCancel);
   return;
