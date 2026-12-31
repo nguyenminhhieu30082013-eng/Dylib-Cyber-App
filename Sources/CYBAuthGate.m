@@ -7,6 +7,34 @@ static NSString * const CYBKeychainAccount = @"verified-key";
 static UIWindow *CYBGateWindow = nil;
 static __weak UIWindow *CYBPreviousKeyWindow = nil;
 static BOOL CYBGateRetryScheduled = NO;
+static dispatch_source_t CYBExpiryTimer = nil;
+static NSString * const CYBExpiryDefaultsKey = @"cyber.key.expiry";
+static BOOL CYBUnlimitedKey = NO;
+
+static NSTimeInterval CYBNormalizeExpiry(NSTimeInterval value) {
+    return value > 10000000000.0 ? value / 1000.0 : value;
+}
+
+static void CYBScheduleExpiryGate(NSTimeInterval expiry) {
+    if (CYBExpiryTimer) { dispatch_source_cancel(CYBExpiryTimer); CYBExpiryTimer = nil; }
+    if (expiry <= 0) return;
+    NSTimeInterval delay = MAX(0, expiry - NSDate.date.timeIntervalSince1970);
+    CYBExpiryTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(CYBExpiryTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, NSEC_PER_SEC / 10);
+    dispatch_source_set_event_handler(CYBExpiryTimer, ^{
+        if (CYBExpiryTimer) { dispatch_source_cancel(CYBExpiryTimer); CYBExpiryTimer = nil; }
+        NSLog(@"[CyberAuth] KEY expiry reached; showing blocking gate");
+        [CYBAuthGate presentIfNeeded];
+    });
+    dispatch_resume(CYBExpiryTimer);
+}
+
+static void CYBDeleteKey(void) {
+    NSDictionary *query = @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
+                            (__bridge id)kSecAttrService:CYBKeychainService,
+                            (__bridge id)kSecAttrAccount:CYBKeychainAccount};
+    SecItemDelete((__bridge CFDictionaryRef)query);
+}
 
 @interface CYBAuthScreen : UIViewController
 @property (nonatomic, strong) UITextField *keyField;
@@ -151,11 +179,26 @@ static void CYBSaveKey(NSString *key) {
         [self.verifyButton setTitle:@"XÁC THỰC KEY" forState:UIControlStateNormal];
         self.statusLabel.text = message ?: @"Không thể xác thực KEY.";
         if (valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970)) {
+            NSTimeInterval normalizedExpiry = CYBNormalizeExpiry(expiresAt);
+            if (normalizedExpiry > 0 && normalizedExpiry <= NSDate.date.timeIntervalSince1970) {
+                CYBDeleteKey();
+                self.statusLabel.text = @"KEY đã hết hạn.";
+                return;
+            }
             CYBSaveKey(key);
+            CYBUnlimitedKey = (normalizedExpiry <= 0);
+            if (CYBUnlimitedKey) {
+                [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+            } else {
+                [[NSUserDefaults standardUserDefaults] setDouble:normalizedExpiry forKey:CYBExpiryDefaultsKey];
+                CYBScheduleExpiryGate(normalizedExpiry);
+            }
             self.statusLabel.textColor = [UIColor colorWithRed:0.2 green:1 blue:0.65 alpha:1];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (self.onVerified) self.onVerified(); });
         } else {
-            CYBSaveKey(@"");
+            CYBDeleteKey();
+            [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+            CYBUnlimitedKey = NO;
             self.statusLabel.textColor = [UIColor colorWithRed:1 green:0.35 blue:0.4 alpha:1];
         }
     }];
@@ -211,6 +254,14 @@ static void CYBSaveKey(NSString *key) {
         gateWindow.backgroundColor = UIColor.blackColor;
 
         NSString *savedKey = CYBLoadKey();
+        NSTimeInterval cachedExpiry = [[NSUserDefaults standardUserDefaults] doubleForKey:CYBExpiryDefaultsKey];
+        if (cachedExpiry > 0 && cachedExpiry <= NSDate.date.timeIntervalSince1970) {
+            CYBDeleteKey();
+            [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+            savedKey = @"";
+        } else if (cachedExpiry > 0) {
+            CYBScheduleExpiryGate(cachedExpiry);
+        }
         CYBAuthScreen *screen = [CYBAuthScreen new];
         screen.checkingSavedKey = (savedKey.length > 0);
         screen.onVerified = ^{
@@ -229,11 +280,21 @@ static void CYBSaveKey(NSString *key) {
 
         if (savedKey.length > 0) {
             [CYBKeyClient verifyKey:savedKey completion:^(BOOL valid, NSString * _Nullable message, NSTimeInterval expiresAt) {
-                BOOL active = valid && (expiresAt == 0 || expiresAt > NSDate.date.timeIntervalSince1970);
+                NSTimeInterval normalizedExpiry = CYBNormalizeExpiry(expiresAt);
+                BOOL active = valid && (normalizedExpiry == 0 || normalizedExpiry > NSDate.date.timeIntervalSince1970);
                 if (active) {
+                    CYBUnlimitedKey = (normalizedExpiry == 0);
+                    if (CYBUnlimitedKey) {
+                        [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+                    } else {
+                        [[NSUserDefaults standardUserDefaults] setDouble:normalizedExpiry forKey:CYBExpiryDefaultsKey];
+                        CYBScheduleExpiryGate(normalizedExpiry);
+                    }
                     if (screen.onVerified) screen.onVerified();
                 } else {
-                    CYBSaveKey(@"");
+                    CYBDeleteKey();
+                    [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+                    CYBUnlimitedKey = NO;
                     [screen showKeyEntryWithMessage:(message.length ? message : @"KEY đã hết hạn hoặc bị thu hồi. Vui lòng nhập KEY mới.")];
                 }
             }];
