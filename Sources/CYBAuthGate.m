@@ -228,6 +228,39 @@ static void CYBSaveKey(NSString *key) {
 }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
  NSURL *url=action.request.URL;
+ if ([url.scheme.lowercaseString isEqualToString:@"cyberauth"]) {
+  NSString *command = url.host.lowercaseString ?: @"";
+  if ([command isEqualToString:@"verified"]) {
+   NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+   NSString *key = @"";
+   for (NSURLQueryItem *item in parts.queryItems) if ([item.name isEqualToString:@"key"]) key = item.value ?: @"";
+   key = [key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].uppercaseString;
+   if (key.length && !self.busy) {
+    self.busy = YES;
+    [CYBKeyClient verifyKey:key completion:^(BOOL valid, NSString *message, NSTimeInterval expiry) {
+     self.busy = NO;
+     NSTimeInterval e = CYBNormalizeExpiry(expiry);
+     BOOL ok = valid && (e == 0 || e > NSDate.date.timeIntervalSince1970);
+     if (ok) {
+      CYBSaveKey(key); CYBUnlimitedKey = (e == 0); self.verifiedForEntry = YES;
+      if (e == 0) [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+      else { [[NSUserDefaults standardUserDefaults] setDouble:e forKey:CYBExpiryDefaultsKey]; CYBScheduleExpiryGate(e); }
+      NSLog(@"[CyberAuth] KEY verified through navigation fallback; waiting for Enter App");
+     } else {
+      self.verifiedForEntry = NO; CYBDeleteKey();
+      [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+      NSLog(@"[CyberAuth] Navigation fallback rejected KEY: %@", message ?: @"invalid");
+     }
+    }];
+   }
+  } else if ([command isEqualToString:@"enter-app"] && self.verifiedForEntry) {
+   self.verifiedForEntry = NO;
+   NSLog(@"[CyberAuth] Enter App received through navigation fallback");
+   if (self.onVerified) self.onVerified();
+  }
+  handler(WKNavigationActionPolicyCancel);
+  return;
+ }
  if(action.navigationType==WKNavigationTypeLinkActivated&&url&&![url.host isEqualToString:@"cyber-getkey.local"]){[UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];handler(WKNavigationActionPolicyCancel);}
  else handler(WKNavigationActionPolicyAllow);
 }
