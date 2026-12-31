@@ -43,18 +43,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build output
+          xxd -i Sources/CYBGetKey.html > build/CYBGetKeyHTML.h
           for source in CYBKeyClient CYBAuthGate CYBAuthBootstrap; do
             xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
               -target arm64-apple-ios14.0 \
               -isysroot "$IOS_SDK" \
-              -I Sources \
+              -I Sources -include build/CYBGetKeyHTML.h \
               -c "Sources/$source.m" \
               -o "build/$source.o"
           done
           xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
             -isysroot "$IOS_SDK" -miphoneos-version-min=14.0 \
             build/CYBKeyClient.o build/CYBAuthGate.o build/CYBAuthBootstrap.o \
-            -framework Foundation -framework UIKit -framework Security \
+            -framework Foundation -framework UIKit -framework Security -framework WebKit \
             -Wl,-install_name,@rpath/CyberAuth.dylib \
             -o output/CyberAuth.dylib
           file output/CyberAuth.dylib
