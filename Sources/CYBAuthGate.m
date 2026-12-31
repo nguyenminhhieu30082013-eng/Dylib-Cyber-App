@@ -3,6 +3,8 @@
 #import <Security/Security.h>
 
 static NSString * const CYBKeychainService = @"com.cyber.auth";
+// Only activate the injected gate inside the intended host application.
+static NSString * const CYBTargetBundleIdentifier = @"com.apple.mobile.tinhbatlucdev";
 static NSString * const CYBKeychainAccount = @"verified-key";
 static UIWindow *CYBGateWindow = nil;
 static __weak UIWindow *CYBPreviousKeyWindow = nil;
@@ -209,6 +211,11 @@ static void CYBSaveKey(NSString *key) {
 
 + (void)presentIfNeeded {
     dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+        if (![bundleIdentifier isEqualToString:CYBTargetBundleIdentifier]) {
+            NSLog(@"[CyberAuth] Ignoring non-target process: %@", bundleIdentifier);
+            return;
+        }
         if (CYBGateWindow && !CYBGateWindow.hidden) return;
 
         UIWindowScene *activeScene = nil;
