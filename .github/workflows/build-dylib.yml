@@ -44,16 +44,16 @@ jobs:
           set -euo pipefail
           mkdir -p build output
           xxd -i Sources/CYBGetKey.html > build/CYBGetKeyHTML.h
-          for source in CYBKeyClient CYBAuthGate CYBAuthBootstrap; do
-            extra=()
-            if [ "$source" = "CYBAuthGate" ]; then extra=(-include build/CYBGetKeyHTML.h); fi
-            xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
-              -target arm64-apple-ios14.0 \
-              -isysroot "$IOS_SDK" \
-              -I Sources "${extra[@]}" \
-              -c "Sources/$source.m" \
-              -o "build/$source.o"
-          done
+          xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
+            -target arm64-apple-ios14.0 -isysroot "$IOS_SDK" \
+            -I Sources -c Sources/CYBKeyClient.m -o build/CYBKeyClient.o
+          xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
+            -target arm64-apple-ios14.0 -isysroot "$IOS_SDK" \
+            -I Sources -include build/CYBGetKeyHTML.h \
+            -c Sources/CYBAuthGate.m -o build/CYBAuthGate.o
+          xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
+            -target arm64-apple-ios14.0 -isysroot "$IOS_SDK" \
+            -I Sources -c Sources/CYBAuthBootstrap.m -o build/CYBAuthBootstrap.o
           xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
             -isysroot "$IOS_SDK" -miphoneos-version-min=14.0 \
             build/CYBKeyClient.o build/CYBAuthGate.o build/CYBAuthBootstrap.o \
