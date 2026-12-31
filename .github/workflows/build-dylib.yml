@@ -13,6 +13,7 @@ permissions:
   contents: read
 
 # Queue builds instead of cancelling the active build on a newer push.
+# Manual repair trigger: this workflow also runs when its own definition changes.
 concurrency:
   group: cyber-dylib-${{ github.ref }}
   cancel-in-progress: false
