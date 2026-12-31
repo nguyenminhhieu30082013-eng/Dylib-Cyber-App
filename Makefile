@@ -5,9 +5,9 @@ INSTALL_TARGET_PROCESSES :=
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME := CyberAuth
-CyberAuth_FILES := Sources/CYBKeyClient.m
+CyberAuth_FILES := Sources/CYBKeyClient.m Sources/CYBAuthGate.m
 CyberAuth_CFLAGS := -fobjc-arc
-CyberAuth_FRAMEWORKS := Foundation UIKit
-CyberAuth_LDFLAGS := -framework Foundation -framework UIKit
+CyberAuth_FRAMEWORKS := Foundation UIKit Security
+CyberAuth_LDFLAGS := -framework Foundation -framework UIKit -framework Security
 
 include $(THEOS_MAKE_PATH)/tweak.mk
