@@ -66,8 +66,8 @@ static void CYBSaveKey(NSString *key) {
  self.webView.opaque=NO; self.webView.backgroundColor=self.view.backgroundColor; self.webView.scrollView.backgroundColor=self.view.backgroundColor; self.webView.navigationDelegate=self;
  [self.view addSubview:self.webView];
  [NSLayoutConstraint activateConstraints:@[[self.webView.topAnchor constraintEqualToAnchor:self.view.topAnchor],[self.webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],[self.webView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[self.webView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
- extern unsigned char _Sources_CYBGetKey_html[]; extern unsigned int _Sources_CYBGetKey_html_len;
- NSString *html=[[NSString alloc]initWithBytes:_Sources_CYBGetKey_html length:_Sources_CYBGetKey_html_len encoding:NSUTF8StringEncoding];
+ extern unsigned char Sources_CYBGetKey_html[]; extern unsigned int Sources_CYBGetKey_html_len;
+ NSString *html=[[NSString alloc]initWithBytes:Sources_CYBGetKey_html length:Sources_CYBGetKey_html_len encoding:NSUTF8StringEncoding];
  if(html) [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
 }
 - (void)dealloc { [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"cyber"]; }
