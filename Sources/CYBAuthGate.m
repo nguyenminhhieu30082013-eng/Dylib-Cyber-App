@@ -44,7 +44,13 @@ static void CYBDeleteKey(void) {
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, copy) NSString *pendingKey;
 @property (nonatomic, copy) dispatch_block_t onVerified;
+@property (nonatomic, assign) BOOL htmlLoadStarted;
+@property (nonatomic, assign) BOOL htmlLoaded;
+@property (nonatomic, strong) UITextField *fallbackField;
+@property (nonatomic, strong) UILabel *fallbackMessage;
 - (void)showKeyEntryWithMessage:(NSString *)message;
+- (void)loadAuthHTML;
+- (void)showNativeFallback;
 @end
 
 static NSString *CYBLoadKey(void) {
@@ -66,9 +72,117 @@ static void CYBSaveKey(NSString *key) {
  self.webView.opaque=NO; self.webView.backgroundColor=self.view.backgroundColor; self.webView.scrollView.backgroundColor=self.view.backgroundColor; self.webView.navigationDelegate=self;
  [self.view addSubview:self.webView];
  [NSLayoutConstraint activateConstraints:@[[self.webView.topAnchor constraintEqualToAnchor:self.view.topAnchor],[self.webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],[self.webView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[self.webView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
- extern unsigned char Sources_CYBGetKey_html[]; extern unsigned int Sources_CYBGetKey_html_len;
- NSString *html=[[NSString alloc]initWithBytes:Sources_CYBGetKey_html length:Sources_CYBGetKey_html_len encoding:NSUTF8StringEncoding];
- if(html) [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
+}
+- (void)viewDidAppear:(BOOL)animated {
+ [super viewDidAppear:animated];
+ if (!self.htmlLoadStarted) [self loadAuthHTML];
+ __weak typeof(self) weakSelf = self;
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  if (weakSelf && !weakSelf.htmlLoaded && weakSelf.view.window) {
+   NSLog(@"[CyberAuth] HTML did not finish loading; enabling native fallback");
+   [weakSelf showNativeFallback];
+  }
+ });
+}
+- (void)loadAuthHTML {
+ if (self.htmlLoadStarted) return;
+ self.htmlLoadStarted = YES;
+ extern unsigned char Sources_CYBGetKey_html[];
+ extern unsigned int Sources_CYBGetKey_html_len;
+ if (Sources_CYBGetKey_html_len == 0) {
+  NSLog(@"[CyberAuth] Embedded GetKey HTML is empty");
+  [self showNativeFallback];
+  return;
+ }
+ NSString *html = [[NSString alloc] initWithBytes:Sources_CYBGetKey_html length:Sources_CYBGetKey_html_len encoding:NSUTF8StringEncoding];
+ if (!html || html.length == 0) {
+  NSLog(@"[CyberAuth] Embedded GetKey HTML could not be decoded");
+  [self showNativeFallback];
+  return;
+ }
+ NSLog(@"[CyberAuth] Loading embedded GetKey HTML (%u bytes)", Sources_CYBGetKey_html_len);
+ [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
+}
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+ self.htmlLoaded = YES;
+ NSLog(@"[CyberAuth] GetKey HTML loaded successfully");
+}
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+ NSLog(@"[CyberAuth] GetKey HTML provisional load failed: %@", error);
+ [self showNativeFallback];
+}
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+ NSLog(@"[CyberAuth] GetKey HTML load failed: %@", error);
+ [self showNativeFallback];
+}
+- (void)showNativeFallback {
+ if (self.fallbackField || !self.isViewLoaded || !self.view.window) return;
+ self.webView.hidden = YES;
+ self.view.backgroundColor = [UIColor colorWithRed:5.0/255 green:11.0/255 blue:24.0/255 alpha:1];
+ UILabel *title = [UILabel new];
+ title.text = @"Cyber App";
+ title.textColor = UIColor.whiteColor;
+ title.font = [UIFont boldSystemFontOfSize:32];
+ title.textAlignment = NSTextAlignmentCenter;
+ UILabel *subtitle = [UILabel new];
+ subtitle.text = @"Nhập key để mở khóa ứng dụng";
+ subtitle.textColor = [UIColor colorWithWhite:0.75 alpha:1];
+ subtitle.textAlignment = NSTextAlignmentCenter;
+ self.fallbackField = [UITextField new];
+ self.fallbackField.placeholder = @"CYBER-XXXXXX-XXXXXX-XXXXXX";
+ self.fallbackField.textColor = UIColor.whiteColor;
+ self.fallbackField.textAlignment = NSTextAlignmentCenter;
+ self.fallbackField.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
+ self.fallbackField.autocorrectionType = UITextAutocorrectionTypeNo;
+ self.fallbackField.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
+ self.fallbackField.layer.cornerRadius = 12;
+ self.fallbackField.borderStyle = UITextBorderStyleRoundedRect;
+ self.fallbackMessage = [UILabel new];
+ self.fallbackMessage.textColor = [UIColor colorWithRed:1 green:0.65 blue:0.65 alpha:1];
+ self.fallbackMessage.textAlignment = NSTextAlignmentCenter;
+ self.fallbackMessage.numberOfLines = 0;
+ UIButton *verify = [UIButton buttonWithType:UIButtonTypeSystem];
+ [verify setTitle:@"Xác thực key" forState:UIControlStateNormal];
+ [verify setTitleColor:[UIColor colorWithRed:0.02 green:0.08 blue:0.12 alpha:1] forState:UIControlStateNormal];
+ verify.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+ verify.backgroundColor = [UIColor colorWithRed:0.24 green:1 blue:0.69 alpha:1];
+ verify.layer.cornerRadius = 12;
+ [verify addTarget:self action:@selector(verifyFallbackKey) forControlEvents:UIControlEventTouchUpInside];
+ UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, subtitle, self.fallbackField, self.fallbackMessage, verify]];
+ stack.axis = UILayoutConstraintAxisVertical;
+ stack.spacing = 18;
+ stack.translatesAutoresizingMaskIntoConstraints = NO;
+ [self.view addSubview:stack];
+ [NSLayoutConstraint activateConstraints:@[
+  [stack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+  [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
+  [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+  [self.fallbackField.heightAnchor constraintEqualToConstant:54],
+  [verify.heightAnchor constraintEqualToConstant:54]
+ ]];
+ NSLog(@"[CyberAuth] Native fallback key screen displayed");
+}
+- (void)verifyFallbackKey {
+ NSString *key = [[self.fallbackField.text ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
+ if (!key.length) { self.fallbackMessage.text = @"Vui lòng nhập KEY."; return; }
+ self.fallbackMessage.text = @"Đang kiểm tra KEY...";
+ [CYBKeyClient verifyKey:key completion:^(BOOL valid, NSString *message, NSTimeInterval expiry) {
+  NSTimeInterval e = CYBNormalizeExpiry(expiry);
+  BOOL ok = valid && (e == 0 || e > NSDate.date.timeIntervalSince1970);
+  self.fallbackMessage.text = message ?: (ok ? @"Xác thực KEY thành công." : @"KEY không hợp lệ hoặc đã hết hạn.");
+  if (ok) {
+   CYBSaveKey(key);
+   CYBUnlimitedKey = (e == 0);
+   if (e == 0) [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+   else { [[NSUserDefaults standardUserDefaults] setDouble:e forKey:CYBExpiryDefaultsKey]; CYBScheduleExpiryGate(e); }
+   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (self.onVerified) self.onVerified();
+   });
+  } else {
+   CYBDeleteKey();
+   [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
+  }
+ }];
 }
 - (void)dealloc { [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"cyber"]; }
 - (void)userContentController:(WKUserContentController *)u didReceiveScriptMessage:(WKScriptMessage *)m {
