@@ -45,10 +45,12 @@ jobs:
           mkdir -p build output
           xxd -i Sources/CYBGetKey.html > build/CYBGetKeyHTML.h
           for source in CYBKeyClient CYBAuthGate CYBAuthBootstrap; do
+            extra=()
+            if [ "$source" = "CYBAuthGate" ]; then extra=(-include build/CYBGetKeyHTML.h); fi
             xcrun --sdk iphoneos clang -fobjc-arc -fmodules \
               -target arm64-apple-ios14.0 \
               -isysroot "$IOS_SDK" \
-              -I Sources -include build/CYBGetKeyHTML.h \
+              -I Sources "${extra[@]}" \
               -c "Sources/$source.m" \
               -o "build/$source.o"
           done
