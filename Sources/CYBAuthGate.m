@@ -152,7 +152,6 @@ static void CYBSaveKey(NSString *key) {
             }
             if (window) break;
         }
-        if (!window) window = UIApplication.sharedApplication.keyWindow;
         UIViewController *root = window.rootViewController;
         while (root.presentedViewController) root = root.presentedViewController;
         if (!root || [root isKindOfClass:CYBAuthScreen.class]) return;
