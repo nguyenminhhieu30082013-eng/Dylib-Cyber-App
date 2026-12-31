@@ -5,9 +5,16 @@ Dự án dylib iOS độc lập, dùng Theos để biên dịch target `CyberAut
 ## Kết nối Cyber - Sever
 
 - Endpoint: `POST https://cyber---sever.hk5ypn8wvy-437.workers.dev/api/verify`
-- Request JSON: `{"key":"CYBER-..." }`
-- Source client: `Sources/CYBKeyClient.h` và `Sources/CYBKeyClient.m`
-- Response sử dụng `ok`, `message`, `expires_at`. Server là nguồn quyết định KEY còn hạn, vĩnh viễn, bị thu hồi hay hết hạn.
+- Request JSON: `{"key":"CYBER-..."}`
+- Server là nguồn quyết định KEY còn hạn, vĩnh viễn, bị thu hồi hay hết hạn.
+- KEY được lưu trong iOS Keychain sau khi xác thực thành công; mỗi lần gọi cổng xác thực, KEY lưu sẽ được kiểm tra lại với máy chủ.
+
+## Giao diện và tích hợp
+
+- `Sources/CYBAuthGate.h/.m`: giao diện xác thực Cyber tông xanh đen/neon và cơ chế kiểm tra KEY đã lưu.
+- `Sources/CYBKeyClient.h/.m`: client gọi API xác thực.
+- Trong ứng dụng iOS do bạn sở hữu/được phép kiểm thử, gọi `[CYBAuthGate presentIfNeeded]` sau khi màn hình chính sẵn sàng. Cổng xác thực sẽ hiện khi chưa có KEY hợp lệ hoặc khi máy chủ báo KEY hết hạn/thu hồi.
+- Chưa bật tự động inject vào tiến trình nào; cần cấu hình Bundle ID đích được cho phép trước khi tạo gói tweak để tránh nạp vào ứng dụng ngoài phạm vi.
 
 ## Biên dịch
 
@@ -17,6 +24,6 @@ Yêu cầu môi trường Theos và iOS SDK:
 make package
 ```
 
-## Trạng thái hiện tại
+## Trạng thái
 
-Đã có cấu hình Theos và module Objective-C gửi yêu cầu xác thực đến Cyber - Sever. Chưa tạo file dylib đã biên dịch, chưa có giao diện xác thực và chưa cấu hình injection filter cho ứng dụng đích. Phần tích hợp tiếp theo cần giới hạn vào ứng dụng bạn sở hữu hoặc được phép kiểm thử.
+Đã có mã nguồn client API và giao diện/cổng xác thực. Chưa chạy biên dịch Theos, chưa có file dylib đã build và chưa có cấu hình injection filter.
