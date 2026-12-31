@@ -42,6 +42,7 @@ static void CYBDeleteKey(void) {
 @interface CYBAuthScreen : UIViewController <WKScriptMessageHandler, WKNavigationDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, assign) BOOL busy;
+@property (nonatomic, assign) BOOL verifiedForEntry;
 @property (nonatomic, copy) NSString *pendingKey;
 @property (nonatomic, copy) dispatch_block_t onVerified;
 @property (nonatomic, assign) BOOL htmlLoadStarted;
@@ -171,6 +172,13 @@ static void CYBSaveKey(NSString *key) {
 - (void)userContentController:(WKUserContentController *)u didReceiveScriptMessage:(WKScriptMessage *)m {
  if(![m.name isEqualToString:@"cyber"]||![m.body isKindOfClass:NSDictionary.class])return;
  NSDictionary *body=m.body;
+ if([body[@"action"] isEqualToString:@"enterApp"]) {
+  if (!self.verifiedForEntry) return;
+  self.verifiedForEntry = NO;
+  NSLog(@"[CyberAuth] User tapped Enter App after successful verification");
+  if (self.onVerified) self.onVerified();
+  return;
+ }
  if([body[@"action"] isEqualToString:@"remoteVerified"]) {
   // Accept only a success notification from the official GetKey page's main frame.
   WKFrameInfo *frame = m.frameInfo;
@@ -191,8 +199,8 @@ static void CYBSaveKey(NSString *key) {
   CYBUnlimitedKey=(e==0);
   if(e==0)[[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey];
   else {[[NSUserDefaults standardUserDefaults]setDouble:e forKey:CYBExpiryDefaultsKey];CYBScheduleExpiryGate(e);}
-  NSLog(@"[CyberAuth] Official GetKey page confirmed a valid KEY; unlocking host app");
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(self.onVerified)self.onVerified();});
+  self.verifiedForEntry = YES;
+  NSLog(@"[CyberAuth] KEY verified; waiting for user to tap Enter App");
   return;
  }
  if(self.busy||![body[@"action"] isEqualToString:@"verify"])return;
