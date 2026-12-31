@@ -337,9 +337,14 @@ __attribute__((constructor)) static void CYBInitializeAuthGate(void) {
                             usingBlock:^(__unused NSNotification *note) {
                 [CYBAuthGate presentIfNeeded];
             }];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [CYBAuthGate presentIfNeeded];
-            });
+            // SASUKE-style delayed bootstrap retries cover injection before
+            // the host application's first foreground UIWindowScene is available.
+            const int retryDelays[] = {1, 2, 4, 8};
+            for (NSUInteger index = 0; index < sizeof(retryDelays) / sizeof(retryDelays[0]); index++) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(retryDelays[index] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [CYBAuthGate presentIfNeeded];
+                });
+            }
         });
     }
 }
