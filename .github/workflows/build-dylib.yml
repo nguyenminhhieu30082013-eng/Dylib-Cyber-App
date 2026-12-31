@@ -41,9 +41,11 @@ jobs:
       - name: Install iOS SDK
         run: |
           git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
-          test -d "$RUNNER_TEMP/sdks/iPhoneOS.sdk"
+          SDK_PATH="$(find "$RUNNER_TEMP/sdks" -maxdepth 1 -type d -name 'iPhoneOS*.sdk' | sort -V | tail -n 1)"
+          test -n "$SDK_PATH"
+          echo "Using SDK: $SDK_PATH"
           mkdir -p "$HOME/theos/sdks"
-          cp -R "$RUNNER_TEMP/sdks/iPhoneOS.sdk" "$HOME/theos/sdks/"
+          cp -R "$SDK_PATH" "$HOME/theos/sdks/"
 
       - name: Compile standalone dylib
         run: |
