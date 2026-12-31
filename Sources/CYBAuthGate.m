@@ -304,47 +304,7 @@ static void CYBSaveKey(NSString *key) {
 
 @end
 
-// Match SASUKE Auth's lifecycle-driven overlay-window startup. The gate is
-// retried until the host app has an active scene/window, then stays above it.
-__attribute__((constructor)) static void CYBInitializeAuthGate(void) {
-    @autoreleasepool {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSLog(@"[CyberAuth] Dylib constructor executed");
-            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-            [center addObserverForName:UIApplicationDidFinishLaunchingNotification
-                                object:nil
-                                 queue:NSOperationQueue.mainQueue
-                            usingBlock:^(__unused NSNotification *note) {
-                [CYBAuthGate presentIfNeeded];
-            }];
-            [center addObserverForName:UIApplicationDidBecomeActiveNotification
-                                object:nil
-                                 queue:NSOperationQueue.mainQueue
-                            usingBlock:^(__unused NSNotification *note) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [CYBAuthGate presentIfNeeded];
-                });
-            }];
-            [center addObserverForName:UISceneWillEnterForegroundNotification
-                                object:nil
-                                 queue:NSOperationQueue.mainQueue
-                            usingBlock:^(__unused NSNotification *note) {
-                [CYBAuthGate presentIfNeeded];
-            }];
-            [center addObserverForName:UISceneDidActivateNotification
-                                object:nil
-                                 queue:NSOperationQueue.mainQueue
-                            usingBlock:^(__unused NSNotification *note) {
-                [CYBAuthGate presentIfNeeded];
-            }];
-            // SASUKE-style delayed bootstrap retries cover injection before
-            // the host application's first foreground UIWindowScene is available.
-            const int retryDelays[] = {1, 2, 4, 8};
-            for (NSUInteger index = 0; index < sizeof(retryDelays) / sizeof(retryDelays[0]); index++) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(retryDelays[index] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [CYBAuthGate presentIfNeeded];
-                });
-            }
-        });
-    }
+// Stable C entry point called by the dedicated bootstrap file.
+void CyberAuthStart(void) {
+    [CYBAuthGate presentIfNeeded];
 }
