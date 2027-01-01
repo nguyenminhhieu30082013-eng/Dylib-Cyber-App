@@ -90,7 +90,7 @@ static void CYBSaveKey(NSString *key) {
                                                    length:Sources_CYBGetKey_html_len
                                                  encoding:NSUTF8StringEncoding];
  if (!html.length) { NSLog(@"[CyberAuth] Bundled GetKey interface is empty"); [self showNativeFallback]; return; }
- NSLog(@"[CyberAuth] Loading bundled Cyber - GetKey interface");
+ NSLog(@"[CyberAuth] Loading bundled SONIC - GetKey interface");
  [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
@@ -111,7 +111,7 @@ static void CYBSaveKey(NSString *key) {
  self.webView.hidden = YES;
  self.view.backgroundColor = [UIColor colorWithRed:5.0/255 green:11.0/255 blue:24.0/255 alpha:1];
  UILabel *title = [UILabel new];
- title.text = @"Cyber App";
+ title.text = @"SONIC App";
  title.textColor = UIColor.whiteColor;
  title.font = [UIFont boldSystemFontOfSize:32];
  title.textAlignment = NSTextAlignmentCenter;
@@ -120,7 +120,7 @@ static void CYBSaveKey(NSString *key) {
  subtitle.textColor = [UIColor colorWithWhite:0.75 alpha:1];
  subtitle.textAlignment = NSTextAlignmentCenter;
  self.fallbackField = [UITextField new];
- self.fallbackField.placeholder = @"CYBER-XXXXXX-XXXXXX-XXXXXX";
+ self.fallbackField.placeholder = @"SONIC-XXXXXX-XXXXXX-XXXXXX";
  self.fallbackField.textColor = UIColor.whiteColor;
  self.fallbackField.textAlignment = NSTextAlignmentCenter;
  self.fallbackField.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
