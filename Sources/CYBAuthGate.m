@@ -50,6 +50,7 @@ static void CYBDeleteKey(void) {
 @property (nonatomic, copy) dispatch_block_t onVerified;
 @property (nonatomic, assign) BOOL htmlLoadStarted;
 @property (nonatomic, assign) BOOL htmlLoaded;
+@property (nonatomic, assign) BOOL autoVerifyOnLaunch;
 @property (nonatomic, strong) UITextField *fallbackField;
 @property (nonatomic, strong) UILabel *fallbackMessage;
 - (void)showKeyEntryWithMessage:(NSString *)message;
@@ -94,6 +95,7 @@ static void CYBSaveKey(NSString *key) {
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
  self.htmlLoaded = YES;
+ if (self.autoVerifyOnLaunch) [self.webView evaluateJavaScript:@"nativeAutoVerify('checking');" completionHandler:nil];
  NSLog(@"[CyberAuth] GetKey HTML loaded successfully");
 }
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
@@ -360,6 +362,7 @@ static void CYBSaveKey(NSString *key) {
             CYBScheduleExpiryGate(cachedExpiry);
         }
         CYBAuthScreen *screen = [CYBAuthScreen new];
+        screen.autoVerifyOnLaunch = (savedKey.length > 0);
         
         screen.onVerified = ^{
             CYBGateUnlocked = YES;
@@ -390,7 +393,14 @@ static void CYBSaveKey(NSString *key) {
                         [[NSUserDefaults standardUserDefaults] setDouble:normalizedExpiry forKey:CYBExpiryDefaultsKey];
                         CYBScheduleExpiryGate(normalizedExpiry);
                     }
-                    if (screen.onVerified) screen.onVerified();
+                    NSString *successJS = [NSString stringWithFormat:@"nativeResult({ok:true,message:'Xác thực KEY thành công',expires_at:%@});", normalizedExpiry == 0 ? @"0" : [NSString stringWithFormat:@"%.0f", normalizedExpiry * 1000.0]];
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        [screen.webView evaluateJavaScript:successJS completionHandler:nil];
+                        // Keep the success state visible briefly, then enter the host app automatically.
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (screen.onVerified) screen.onVerified();
+                        });
+                    });
                 } else {
                     CYBDeleteKey();
                     [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
