@@ -82,10 +82,12 @@ static void CYBSaveKey(NSString *key) {
 - (void)loadAuthHTML {
  if (self.htmlLoadStarted) return;
  self.htmlLoadStarted = YES;
- NSURL *url = [NSURL URLWithString:@"https://cyber---getkey.hk5ypn8wvy-437.workers.dev/"];
- if (!url) { NSLog(@"[CyberAuth] Invalid Cyber - Sever page URL"); return; }
- NSLog(@"[CyberAuth] Loading official Cyber - GetKey authentication page");
- [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+ NSString *html = [[NSString alloc] initWithBytes:Sources_CYBGetKey_html
+                                                   length:Sources_CYBGetKey_html_len
+                                                 encoding:NSUTF8StringEncoding];
+ if (!html.length) { NSLog(@"[CyberAuth] Bundled GetKey interface is empty"); [self showNativeFallback]; return; }
+ NSLog(@"[CyberAuth] Loading bundled Cyber - GetKey interface");
+ [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://cyber-getkey.local/"]];
 }
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
  self.htmlLoaded = YES;
@@ -214,8 +216,9 @@ static void CYBSaveKey(NSString *key) {
    if(e==0)[[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey];
    else {[[NSUserDefaults standardUserDefaults]setDouble:e forKey:CYBExpiryDefaultsKey];CYBScheduleExpiryGate(e);}
    NSString *js=[NSString stringWithFormat:@"nativeResult({ok:true,message:'%@',expires_at:%@});",safe,e==0?@"0":[NSString stringWithFormat:@"%.0f",e*1000.0]];
+   self.verifiedForEntry = YES;
    [self.webView evaluateJavaScript:js completionHandler:nil];
-   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(self.onVerified)self.onVerified();});
+   NSLog(@"[CyberAuth] KEY verified; waiting for user to tap Enter App");
   } else {
    CYBDeleteKey(); [[NSUserDefaults standardUserDefaults]removeObjectForKey:CYBExpiryDefaultsKey]; CYBUnlimitedKey=NO;
    [self.webView evaluateJavaScript:[NSString stringWithFormat:@"nativeResult({ok:false,message:'%@'});",safe] completionHandler:nil];
