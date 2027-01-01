@@ -71,6 +71,13 @@ key.oninput=()=>{verifiedForEntry=false;sync();go.textContent='⚡ XÁC THỰC N
 key.onkeydown=e=>{if(e.key==='Enter'&&!go.disabled)go.click()};
 $('paste').onclick=async()=>{try{key.value=(await navigator.clipboard.readText()).trim().toUpperCase();sync();say('Đã dán key')}catch(e){key.focus();say('Hãy nhấn giữ vào ô để dán')}};
 $('eye').onclick=e=>{const h=key.type==='password';key.type=h?'text':'password';e.currentTarget.style.color=h?'var(--c)':''};
+function nativeAutoVerify(state){
+ if(state==='checking'){
+  go.disabled=true;
+  go.textContent='ĐANG XÁC THỰC…';
+  say('Đang xác thực KEY đã lưu…','#22e4ee');
+ }
+}
 function nativeResult(data){
  go.disabled=false;
  if(data.ok){
