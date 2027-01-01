@@ -10,6 +10,8 @@ static NSString * const CYBKeychainAccount = @"verified-key";
 static UIWindow *CYBGateWindow = nil;
 static __weak UIWindow *CYBPreviousKeyWindow = nil;
 static BOOL CYBGateRetryScheduled = NO;
+// Prevent repeated bootstrap/lifecycle notifications from reopening the gate after unlock.
+static BOOL CYBGateUnlocked = NO;
 static dispatch_source_t CYBExpiryTimer = nil;
 static NSString * const CYBExpiryDefaultsKey = @"cyber.key.expiry";
 static BOOL CYBUnlimitedKey = NO;
@@ -26,6 +28,7 @@ static void CYBScheduleExpiryGate(NSTimeInterval expiry) {
     dispatch_source_set_timer(CYBExpiryTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, NSEC_PER_SEC / 10);
     dispatch_source_set_event_handler(CYBExpiryTimer, ^{
         if (CYBExpiryTimer) { dispatch_source_cancel(CYBExpiryTimer); CYBExpiryTimer = nil; }
+        CYBGateUnlocked = NO;
         NSLog(@"[CyberAuth] KEY expiry reached; showing blocking gate");
         [CYBAuthGate presentIfNeeded];
     });
@@ -302,6 +305,7 @@ static void CYBSaveKey(NSString *key) {
             NSLog(@"[CyberAuth] Ignoring non-target process: %@", bundleIdentifier);
             return;
         }
+        if (CYBGateUnlocked) return;
         if (CYBGateWindow && !CYBGateWindow.hidden) return;
 
         UIWindowScene *activeScene = nil;
@@ -358,6 +362,8 @@ static void CYBSaveKey(NSString *key) {
         CYBAuthScreen *screen = [CYBAuthScreen new];
         
         screen.onVerified = ^{
+            CYBGateUnlocked = YES;
+            if (!CYBGateWindow) return;
             UIWindow *closingWindow = CYBGateWindow;
             closingWindow.hidden = YES;
             closingWindow.rootViewController = nil;
@@ -376,6 +382,7 @@ static void CYBSaveKey(NSString *key) {
                 NSTimeInterval normalizedExpiry = CYBNormalizeExpiry(expiresAt);
                 BOOL active = valid && (normalizedExpiry == 0 || normalizedExpiry > NSDate.date.timeIntervalSince1970);
                 if (active) {
+                    CYBGateUnlocked = YES;
                     CYBUnlimitedKey = (normalizedExpiry == 0);
                     if (CYBUnlimitedKey) {
                         [[NSUserDefaults standardUserDefaults] removeObjectForKey:CYBExpiryDefaultsKey];
